@@ -1,0 +1,143 @@
+[
+    {
+        "id": "03bd3cf007be778e",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "d42c661377ae846f",
+        "type": "mqtt-broker",
+        "name": "Mosquitto",
+        "broker": "localhost",
+        "port": 1883,
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": 4,
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "5b1a24ea5830ee5d",
+        "type": "mqtt in",
+        "z": "03bd3cf007be778e",
+        "name": "",
+        "topic": "linda/terrarium/light",
+        "qos": "0",
+        "datatype": "utf8",
+        "broker": "d42c661377ae846f",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 350,
+        "y": 140,
+        "wires": [
+            [
+                "a5f7513bf7389ea2"
+            ]
+        ]
+    },
+    {
+        "id": "a5f7513bf7389ea2",
+        "type": "function",
+        "z": "03bd3cf007be778e",
+        "name": "sunlight logic",
+        "func": "const THRESHOLD_ON = 600;   // reading at/above this = sunlight started\nconst THRESHOLD_OFF = 450;   // reading at/below this = sunlight stopped\nconst GOAL_MIN = 120;        // 2 hours per day\n\nconst value = Number(msg.payload);\nif (isNaN(value)) return null;\n\nconst fmt = ms => (ms / 60000).toFixed(1);   // converting milliseconds to minutes\n\nlet sunlit = context.get('sunlit') || false;\nlet since = context.get('since') || null;\nlet total = context.get('total') || 0;      // ms of sunlight today\nlet day = context.get('day');\n\n// reset at the start of a new day\nconst today = new Date().toDateString();\nif (day !== today) {\n    total = 0;\n    day = today;\n    context.set('day', day);\n}\n\nlet notify = null;\n\nif (!sunlit && value >= THRESHOLD_ON) {\n    sunlit = true;\n    since = Date.now();\n    notify = {\n        topic: \"Terrarium: Sunlight Started\",\n        payload: \"Sunlight has hit the terrarium.\\n\" +\n            \"Sunlight so far today: \" + fmt(total) + \" min \" +\n            \"(goal \" + GOAL_MIN + \" min).\"\n    };\n} else if (sunlit && value <= THRESHOLD_OFF) {\n    const session = Date.now() - since;\n    sunlit = false;\n    total += session;\n    since = null;\n    const remaining = Math.max(0, GOAL_MIN - total / 60000).toFixed(1);\n    notify = {\n        topic: \"Terrarium: Sunlight Stopped\",\n        payload: \"Sunlight has stopped.\\n\" +\n            \"This session: \" + fmt(session) + \" min.\\n\" +\n            \"Total sunlight today: \" + fmt(total) + \" min \" +\n            \"(goal \" + GOAL_MIN + \" min, \" + remaining + \" min remaining).\"\n    };\n}\n\ncontext.set('sunlit', sunlit);\ncontext.set('since', since);\ncontext.set('total', total);\n\n// Output 2: running total in minutes (includes the current session)\nconst running = total + (sunlit ? Date.now() - since : 0);\nconst stats = { payload: Math.round(running / 60000) };\n\nreturn [notify, stats];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 550,
+        "y": 300,
+        "wires": [
+            [
+                "a80b55f5963a9058",
+                "687bd59ea387d651"
+            ],
+            [
+                "85fc75e1bff1c062"
+            ]
+        ]
+    },
+    {
+        "id": "a80b55f5963a9058",
+        "type": "e-mail",
+        "z": "03bd3cf007be778e",
+        "server": "smtp.gmail.com",
+        "port": "465",
+        "authtype": "BASIC",
+        "saslformat": true,
+        "token": "oauth2Response.access_token",
+        "secure": true,
+        "tls": true,
+        "name": "prachi4783.se25@chitkara.edu.in",
+        "dname": "email-linda",
+        "x": 770,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "687bd59ea387d651",
+        "type": "debug",
+        "z": "03bd3cf007be778e",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 760,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "85fc75e1bff1c062",
+        "type": "debug",
+        "z": "03bd3cf007be778e",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 760,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "7cfe14119cba6788",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-email": "5.2.5"
+        }
+    }
+]
