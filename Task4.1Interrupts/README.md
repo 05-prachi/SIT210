@@ -1,0 +1,52 @@
+# Task 4.1P – Handling Interrupts
+
+This project implements an interrupt-driven porch and hallway lighting system for Linda using an Arduino Nano 33 IoT, a PIR motion sensor, a BH1750 light sensor and a slider switch.
+
+Linda often returns home late from Bingo nights and finds it hard to locate a light switch in the dark. When the PIR sensor detects her at the door and the BH1750 reports that it is dark, the porch and hallway LEDs switch on automatically and switch off again after 30 seconds without motion. The slider switch is kept as a manual backup in case motion is not detected, and it works regardless of the light level. Both inputs are handled with hardware interrupts rather than polling.
+
+## Hardware Required
+- Arduino Nano 33 IoT
+- Micro-USB to USB-A cable
+- PIR motion sensor
+- BH1750 ambient light sensor module
+- Slider switch
+- 2 LEDs (porch and hallway)
+- 2 x 220 Ω resistors
+- Breadboard and jumper wires
+
+## Software Required (Dependencies/Libraries)
+- Arduino IDE 2
+- Arduino library: `BH1750` (by Christopher Laws, install from the Library Manager)
+- `Wire` library (built in)
+
+## Setup
+
+1. **Wiring:** Connect the components as shown in the circuit diagram in the report.
+2. **Library:** In the Arduino IDE, open Library Manager and install the `BH1750` library.
+3. **Upload:** Open `Task4.1Interrupts.ino`, select the Arduino Nano 33 IoT and its port, and upload the sketch.
+4. **Test:** Open the Serial Monitor at 9600 baud. It should print `System ready`.
+   - Cover the BH1750 (so the reading is below 10 lux) and wave in front of the PIR: the LEDs turn on and the lux value and a message are printed.
+   - Stay still for 30 seconds: the LEDs turn off automatically.
+   - Toggle the slider switch: the LEDs turn on or off regardless of the light level, and manual lights stay on until the switch is toggled again.
+
+**Note:** PIR sensors can produce false triggers for the first 30 to 60 seconds after power-up, so wait for the sensor to settle before testing.
+
+## Code Structure & Function Descriptions
+
+### Constants and variables
+The sketch first defines the pins, the darkness threshold (`DARK_THRESHOLD_LUX`, 10 lux), the debounce time (`DEBOUNCE_MS`, 200 ms) and the auto-off delay (`LIGHT_TIMEOUT_MS`, 30 seconds). Two `volatile bool` flags (`motionDetected`, `switchToggled`) and two `volatile` timestamps are shared between the interrupt service routines (ISRs) and `loop()`. The variables `lightsOn`, `autoOn` and `lastActivityTime` are only used in `loop()`. `autoOn` records whether the lights were switched on by motion, so that the auto-off applies only to those lights.
+
+### Interrupt service routines
+`onMotion()` runs on a `RISING` edge from the PIR sensor and `onSwitch()` runs on any `CHANGE` of the slider switch. Each one checks that at least 200 ms have passed since its previous call (debounce) and then sets its flag. The ISRs are kept very short and contain no I2C or Serial calls.
+
+### `setup()`
+Starts the Serial Monitor (9600 baud), configures the LED pins as outputs and switches the lights off, sets the PIR pin as an input and the switch pin as `INPUT_PULLUP`, starts I2C and the BH1750, and attaches the two hardware interrupts with `attachInterrupt()`.
+
+### `loop()`
+`loop()` does not read the PIR or switch pins. It only reacts to the flags set by the ISRs:
+- **Motion flag set:** If the lights are off, it reads the BH1750 (the I2C read is done here, not in the ISR). If the reading is below the darkness threshold, both LEDs are switched on and the auto-off timer starts. If the lights are already on from motion, the darkness check is skipped (the LEDs themselves would raise the lux reading) and the auto-off timer is restarted.
+- **Switch flag set:** `autoOn` is cleared so manual control overrides the timer, and the state of both LEDs is toggled regardless of the light level.
+- **Auto-off check:** If the lights were switched on by motion and 30 seconds have passed since the last motion, both LEDs are switched off. The elapsed time uses `millis()` subtraction, which stays correct when the counter rolls over.
+
+### `setLights(bool on)`
+Updates the `lightsOn` state and sets both LED pins together.
