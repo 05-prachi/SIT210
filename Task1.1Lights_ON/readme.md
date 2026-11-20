@@ -1,4 +1,4 @@
-# Task 1.1P – Switching ON Lights: Modular Programming Approach
+# Task 1.1P — Switching ON Lights: Modular Programming Approach
 
 This project implements a timed, button-triggered lighting system for Linda's smart assisted-living home using an Arduino Nano 33 IoT.
 

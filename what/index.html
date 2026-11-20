@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Linda's home lights</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --mist: #E7EEF2;
+            /* page background */
+            --ink: #0F2F3A;
+            /* text, walls, primary buttons */
+            --room-off: #D3DEE5;
+            /* unlit room */
+            --room-on: #FBD97A;
+            /* lit room */
+            --lamp: #E9A616;
+            /* lit indicator */
+            --paper: #FFFFFF;
+            --alert: #9C2B23;
+            --focus: #1B6FD1;
+            --wall: 5px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--mist);
+            color: var(--ink);
+            font-family: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+            font-size: 1.0625rem;
+            line-height: 1.5;
+        }
+
+        main {
+            max-width: 62rem;
+            margin: 0 auto;
+            padding: 2rem 1.25rem 3rem;
+        }
+
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(2rem, 5vw, 3rem);
+            line-height: 1.1;
+            letter-spacing: -0.01em;
+        }
+
+        .lede {
+            margin: .5rem 0 0;
+            max-width: 34rem;
+        }
+
+        .device {
+            display: inline-flex;
+            align-items: center;
+            gap: .6rem;
+            padding: .45rem .9rem;
+            background: var(--paper);
+            border: 2px solid var(--ink);
+            border-radius: 999px;
+            font-weight: 700;
+        }
+
+        .device i {
+            width: .8rem;
+            height: .8rem;
+            border-radius: 50%;
+            background: #8A98A3;
+            border: 2px solid var(--ink);
+        }
+
+        .device[data-state="online"] i {
+            background: #2F9E5B;
+        }
+
+        .device[data-state="offline"] i {
+            background: var(--alert);
+        }
+
+        .device small {
+            font-weight: 400;
+        }
+
+        /* ---- floor plan: the ink background shows through the gaps as walls ---- */
+        .plan {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--wall);
+            background: var(--ink);
+            border: var(--wall) solid var(--ink);
+            border-radius: 6px;
+        }
+
+        .room {
+            background: var(--room-off);
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            transition: background-color .35s;
+        }
+
+        .room[data-on="true"] {
+            background: var(--room-on);
+        }
+
+        .room--living {
+            grid-column: 1 / -1;
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            column-gap: 2.5rem;
+            row-gap: .9rem;
+            align-content: start;
+        }
+
+        .room--living .room-head,
+        .room--living .status,
+        .room--living .power {
+            grid-column: 1;
+        }
+
+        .room--living .timer {
+            grid-column: 2;
+            grid-row: 1 / span 3;
+            align-self: end;
+            margin-top: 0;
+            border-top: 0;
+            padding-top: 0;
+        }
+
+        .room--living .note {
+            grid-column: 2;
+            grid-row: 4;
+            margin: 0;
+        }
+
+        .room-head {
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+        }
+
+        .lamp {
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 50%;
+            border: 3px solid var(--ink);
+            background: transparent;
+            flex: none;
+        }
+
+        .room[data-on="true"] .lamp {
+            background: var(--lamp);
+            box-shadow: 0 0 0 5px rgba(233, 166, 22, .35);
+        }
+
+        h2 {
+            margin: 0;
+            font-size: 1.6rem;
+            line-height: 1.15;
+        }
+
+        .room--living h2 {
+            font-size: 2.2rem;
+        }
+
+        .status {
+            margin: 0;
+            font-weight: 700;
+        }
+
+        button,
+        input,
+        select {
+            font: inherit;
+            color: inherit;
+        }
+
+        .power {
+            width: 100%;
+            min-height: 3.5rem;
+            padding: .75rem 1rem;
+            background: var(--ink);
+            color: #fff;
+            border: 3px solid var(--ink);
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 1.15rem;
+            cursor: pointer;
+        }
+
+        .room[data-on="true"] .power {
+            background: var(--paper);
+            color: var(--ink);
+        }
+
+        .power:disabled,
+        .set-timer:disabled {
+            opacity: .6;
+            cursor: progress;
+        }
+
+        .timer {
+            margin-top: auto;
+            padding-top: 1rem;
+            border-top: 3px solid var(--ink);
+        }
+
+        .timer .label {
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .timer-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            margin-top: .5rem;
+        }
+
+        .timer input,
+        .timer select {
+            min-height: 2.75rem;
+            padding: .4rem .6rem;
+            background: var(--paper);
+            border: 2px solid var(--ink);
+            border-radius: 6px;
+        }
+
+        .timer input {
+            width: 5.5rem;
+        }
+
+        .set-timer {
+            min-height: 2.75rem;
+            padding: .4rem 1rem;
+            cursor: pointer;
+            font-weight: 700;
+            background: transparent;
+            border: 2px solid var(--ink);
+            border-radius: 6px;
+        }
+
+        .note {
+            min-height: 1.5rem;
+            margin: .5rem 0 0;
+            font-size: .98rem;
+        }
+
+        .note[data-kind="error"] {
+            color: var(--alert);
+            font-weight: 700;
+        }
+
+        :focus-visible {
+            outline: 4px solid var(--focus);
+            outline-offset: 2px;
+        }
+
+        .fineprint {
+            margin-top: 1.25rem;
+            font-size: .95rem;
+        }
+
+        @media (max-width: 40rem) {
+            .plan {
+                grid-template-columns: 1fr;
+            }
+
+            .room,
+            .room--living {
+                padding: 1.25rem;
+            }
+
+            .room--living {
+                display: flex;
+            }
+
+            .room--living .timer {
+                border-top: 3px solid var(--ink);
+                padding-top: 1rem;
+                margin-top: auto;
+            }
+
+            .room--living .note {
+                margin-top: .5rem;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .room {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <header>
+            <div>
+                <h1>Linda's home</h1>
+                <p class="lede">Switch a light on or off from here. The change reaches the device within a few seconds.
+                </p>
+            </div>
+            <div class="device" id="device" data-state="unknown" role="status">
+                <i aria-hidden="true"></i><span id="deviceText">Checking device…</span>
+            </div>
+        </header>
+
+        <div class="plan" id="plan"><!-- rooms are built by the script below --></div>
+        <p class="fineprint">Setting a timer turns the light on now and switches it off automatically when the time is
+            up. Pressing the switch button cancels the timer.</p>
+    </main>
+
+    <script>
+        // "key" is exactly the string the Arduino function toggleLight("...") expects.
+        const ROOMS = [
+            { key: 'living room', label: 'Living room', cls: 'room--living' },
+            { key: 'bathroom', label: 'Bathroom', cls: '' },
+            { key: 'closet', label: 'Closet', cls: '' },
+        ];
+        const lightsOn = {};          // last state reported by the device
+        const timerEnds = {};         // room -> timestamp when its timer should finish
+        const busy = {};              // room -> true while a command is in flight
+
+        const el = {};                // cached DOM references per room
+        const plan = document.getElementById('plan');
+
+        // ---- build the three rooms -------------------------------------------------
+        ROOMS.forEach(({ key, label, cls }, i) => {
+            const id = 'r' + i;
+            const section = document.createElement('section');
+            section.className = 'room ' + cls;
+            section.dataset.on = 'false';
+            section.setAttribute('aria-labelledby', id + '-name');
+            section.innerHTML = `
+      <div class="room-head">
+        <span class="lamp" aria-hidden="true"></span>
+        <h2 id="${id}-name">${label}</h2>
+      </div>
+      <p class="status" id="${id}-status">Checking…</p>
+      <button type="button" class="power" id="${id}-power" disabled>Turn on</button>
+      <div class="timer" role="group" aria-labelledby="${id}-tl">
+        <p class="label" id="${id}-tl">Keep on for a set time</p>
+        <div class="timer-row">
+          <input id="${id}-amount" type="number" inputmode="numeric" min="1" max="1440" value="5" aria-label="${label} timer length">
+          <select id="${id}-unit" aria-label="${label} timer unit">
+            <option value="60">minutes</option>
+            <option value="1">seconds</option>
+          </select>
+          <button type="button" class="set-timer" id="${id}-set">Start timer</button>
+        </div>
+      </div>
+      <p class="note" id="${id}-note" aria-live="polite"></p>`;
+            plan.appendChild(section);
+            el[key] = {
+                section,
+                status: section.querySelector('.status'),
+                power: section.querySelector('.power'),
+                amount: section.querySelector(`#${id}-amount`),
+                unit: section.querySelector(`#${id}-unit`),
+                set: section.querySelector('.set-timer'),
+                note: section.querySelector('.note'),
+            };
+            el[key].power.addEventListener('click', () => onToggle(key));
+            el[key].set.addEventListener('click', () => onTimer(key));
+        });
+
+        // ---- talking to the server ---------------------------------------------------
+        async function api(path, options) {
+            const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+            return data;
+        }
+
+        async function refresh() {
+            try {
+                applyState(await api('/api/state'));
+            } catch (err) {
+                setDevice('offline', 'Cannot reach the cloud');
+            }
+        }
+
+        function applyState({ rooms, online }) {
+            if (online === true) setDevice('online', 'Device online');
+            if (online === false) setDevice('offline', 'Device offline');
+            if (online === null) setDevice('unknown', 'Connected to cloud');
+            ROOMS.forEach(({ key }) => {
+                lightsOn[key] = rooms[key];
+                if (!rooms[key]) delete timerEnds[key];        // light is off, so any timer is over
+                if (!busy[key]) render(key);
+            });
+        }
+
+        function setDevice(state, text) {
+            const box = document.getElementById('device');
+            box.dataset.state = state;
+            document.getElementById('deviceText').textContent = text;
+        }
+
+        // ---- actions -------------------------------------------------------------------
+        async function onToggle(room) {
+            const wasOn = lightsOn[room];
+            delete timerEnds[room];
+            await send(room, () => api('/api/toggle', { method: 'POST', body: JSON.stringify({ room }) }), !wasOn,
+                wasOn ? 'Switching off…' : 'Switching on…');
+        }
+
+        async function onTimer(room) {
+            const seconds = Number(el[room].amount.value) * Number(el[room].unit.value);
+            if (!Number.isFinite(seconds) || seconds < 1 || seconds > 86400) {
+                return note(room, 'Enter a time between 1 second and 24 hours.', 'error');
+            }
+            const confirmed = await send(room, () => api('/api/timer', { method: 'POST', body: JSON.stringify({ room, seconds }) }), true,
+                'Starting timer…');
+            if (confirmed) timerEnds[room] = Date.now() + seconds * 1000;
+            render(room);
+        }
+
+        // Sends a command, then waits (up to 12 s) until the device reports the expected state.
+        async function send(room, command, expectedOn, message) {
+            busy[room] = true;
+            el[room].power.disabled = el[room].set.disabled = true;
+            note(room, message);
+            try {
+                await command();
+                for (let i = 0; i < 12; i++) {
+                    await new Promise((r) => setTimeout(r, 1000));
+                    const state = await api('/api/state');
+                    applyState(state);
+                    if (state.rooms[room] === expectedOn) { busy[room] = false; note(room, ''); render(room); return true; }
+                }
+                note(room, 'The device has not confirmed yet. Check that it is online.', 'error');
+            } catch (err) {
+                note(room, err.message, 'error');
+            }
+            busy[room] = false;
+            render(room);
+            return false;
+        }
+
+        // ---- drawing ---------------------------------------------------------------------
+        function render(room) {
+            const e = el[room];
+            const on = Boolean(lightsOn[room]);
+            e.section.dataset.on = String(on);
+            e.status.textContent = on ? 'Light is on' : 'Light is off';
+            e.power.textContent = on ? 'Turn off' : 'Turn on';
+            e.power.disabled = e.set.disabled = Boolean(busy[room]) || lightsOn[room] === undefined;
+            if (!busy[room] && timerEnds[room]) {
+                const left = Math.max(0, Math.round((timerEnds[room] - Date.now()) / 1000));
+                note(room, left > 0 ? `Switches off in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Timer finished, waiting for the light to switch off…');
+            } else if (!busy[room] && e.note.dataset.kind !== 'error') {
+                note(room, '');
+            }
+        }
+
+        function note(room, text, kind) {
+            el[room].note.textContent = text;
+            el[room].note.dataset.kind = kind || '';
+        }
+
+        // ---- start ---------------------------------------------------------------------------
+        refresh();
+        setInterval(refresh, 4000);                                  // keep the page in step with the device
+        setInterval(() => ROOMS.forEach(({ key }) => { if (timerEnds[key]) render(key); }), 1000);   // countdown
+    </script>
+</body>
+
+</html>
