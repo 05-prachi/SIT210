@@ -1,3 +1,0 @@
-#define SECRET_SSID "Prachi's iPhone"
-#define SECRET_PASS "12345678"
-#define SECRET_MQTT_SERVER "192.168.138.239"
