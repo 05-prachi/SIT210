@@ -1,81 +1,109 @@
 #include <WiFiNINA.h>
 #include <PubSubClient.h>
+#include <Wire.h>
+#include <BH1750.h>
 #include "arduino_secrets.h"
 
-const char* ssid        = SECRET_SSID;
-const char* password    = SECRET_PASS;
-const char* mqtt_server = SECRET_MQTT_SERVER;
-const int   mqtt_port   = 1883;
-const char* mqtt_topic  = "linda/terrarium/light";
+const char *ssid = SECRET_SSID;
+const char *password = SECRET_PASS;
+const char *mqtt_server = SECRET_MQTT_SERVER;
+const int mqtt_port = 1883;
+const char *mqtt_topic = "linda/terrarium/light";
 
-const bool INVERT_READING = false;
-
-const int LDR_PIN = A0;
-const unsigned long PUBLISH_INTERVAL = 10000;   // 10 seconds
+const unsigned long PUBLISH_INTERVAL = 10000; // 10 seconds
 unsigned long lastPublish = 0;
 
+BH1750 lightMeter; // default address 0x23
 WiFiClient wifiClient;
 PubSubClient client(wifiClient);
 
-void connectWiFi() {
+void connectWiFi()
+{
   Serial.print("Connecting to WiFi: ");
   Serial.println(ssid);
-  while (WiFi.begin(ssid, password) != WL_CONNECTED) {
-    Serial.print(".");
-    delay(3000);
+
+  int status = WL_IDLE_STATUS;
+  while (status != WL_CONNECTED)
+  {
+    status = WiFi.begin(ssid, password);
+    Serial.print("Status: ");
+    Serial.println(status);
+    delay(10000); // give it time to finish authenticating
   }
+
   Serial.println();
   Serial.print("WiFi connected. Arduino IP: ");
   Serial.println(WiFi.localIP());
 }
 
-void connectMQTT() {
-  while (!client.connected()) {
+void connectMQTT()
+{
+  while (!client.connected())
+  {
     Serial.print("Connecting to MQTT broker ");
     Serial.print(mqtt_server);
     Serial.print(" ... ");
-    if (client.connect("terrarium-arduino")) {
+    if (client.connect("terrarium-arduino"))
+    {
       Serial.println("connected");
-    } else {
+    }
+    else
+    {
       Serial.print("failed, rc=");
       Serial.print(client.state());
-      Serial.println(" — retrying in 3 seconds");
+      Serial.println(" - retrying in 3 seconds");
       delay(3000);
     }
   }
 }
 
-int readLight() {
-  long sum = 0;
-  for (int i = 0; i < 10; i++) {          // average 10 samples to reduce noise
-    sum += analogRead(LDR_PIN);
-    delay(5);
-  }
-  int raw = sum / 10;
-  return INVERT_READING ? (1023 - raw) : raw;
-}
-
-void setup() {
+void setup()
+{
   Serial.begin(115200);
-  delay(1000);
-  analogReadResolution(10);               // 0-1023
+  unsigned long start = millis();
+  while (!Serial && millis() - start < 5000)
+    ; // wait up to 5 s for the monitor
+
+  Wire.begin();
+  if (lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE))
+  {
+    Serial.println("BH1750 initialised");
+  }
+  else
+  {
+    Serial.println("BH1750 not found - check wiring!");
+    while (true)
+      delay(1000);
+  }
+
   connectWiFi();
   client.setServer(mqtt_server, mqtt_port);
 }
 
-void loop() {
-  if (WiFi.status() != WL_CONNECTED) connectWiFi();
-  if (!client.connected()) connectMQTT();
+void loop()
+{
+  ˝ if (WiFi.status() != WL_CONNECTED) connectWiFi();
+  if (!client.connected())
+    connectMQTT();
   client.loop();
 
   unsigned long now = millis();
-  if (now - lastPublish >= PUBLISH_INTERVAL) {
+  if (now - lastPublish >= PUBLISH_INTERVAL)
+  {
     lastPublish = now;
 
-    int light = readLight();
-    Serial.print("Light reading: ");
-    Serial.println(light);
+    float lux = lightMeter.readLightLevel();
+    if (lux < 0)
+    {
+      Serial.println("BH1750 read error");
+      return;
+    }
 
-    client.publish(mqtt_topic, String(light).c_str());
+    Serial.print("Light: ");
+    Serial.print(lux);
+    Serial.println(" lx");
+
+    String payload = String(lux, 1); // e.g. "245.8"
+    client.publish(mqtt_topic, payload.c_str());
   }
 }
