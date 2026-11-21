@@ -6,9 +6,10 @@ const int SWITCH_PIN = 3; // interrupt-capable
 const int PORCH_LED = 5;
 const int HALL_LED = 4;
 
-const float DARK_THRESHOLD_LUX = 10.0;          // lights only turn on automatically below this
+const float DARK_THRESHOLD_LUX = 30.0;          // lights only turn on automatically below this
 const unsigned long DEBOUNCE_MS = 200;          // minimum time between accepted interrupts
 const unsigned long LIGHT_TIMEOUT_MS = 30000;   // auto-off after this long with no motion
+const unsigned long PIR_WARMUP_MS = 30000;      // PIR readings are ignored for this long after power-up
 
 BH1750 lightMeter; // default I2C address 0x23 (ADDR pin low / unconnected)
 
@@ -19,6 +20,7 @@ volatile unsigned long lastSwitchTime = 0;
 
 bool lightsOn = false;
 bool autoOn = false;                // true only if the lights were switched on by motion
+bool pirReady = false;              // becomes true once the warm-up period has passed
 unsigned long lastActivityTime = 0; // last time motion kept the lights on
 
 void setLights(bool on)
@@ -68,11 +70,23 @@ void setup()
     attachInterrupt(digitalPinToInterrupt(PIR_PIN), onMotion, RISING);
     attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), onSwitch, CHANGE);
 
-    Serial.println("System Ready");
+    Serial.println("System Ready -- PIR warming up (30s), manual switch works now");
 }
 
 void loop()
 {
+    // PIR warm-up: non-blocking, so the manual switch still works meanwhile
+    if (!pirReady)
+    {
+        if (millis() >= PIR_WARMUP_MS)
+        {
+            pirReady = true;
+            motionDetected = false; // discard any false triggers from warm-up
+            Serial.println("PIR Ready");
+        }
+        else motionDetected = false; // ignore motion until the sensor has settled
+    }
+
     if (motionDetected)
     {
         motionDetected = false;

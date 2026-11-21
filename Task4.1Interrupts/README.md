@@ -24,27 +24,28 @@ Linda often returns home late from Bingo nights and finds it hard to locate a li
 1. **Wiring:** Connect the components as shown in the circuit diagram in the report.
 2. **Library:** In the Arduino IDE, open Library Manager and install the `BH1750` library.
 3. **Upload:** Open `Task4.1Interrupts.ino`, select the Arduino Nano 33 IoT and its port, and upload the sketch.
-4. **Test:** Open the Serial Monitor at 9600 baud. It should print `System ready`.
-   - Cover the BH1750 (so the reading is below 10 lux) and wave in front of the PIR: the LEDs turn on and the lux value and a message are printed.
+4. **Test:** Open the Serial Monitor at 9600 baud. It should print `System Ready -- PIR warming up (30s), manual switch works now`, and then `PIR Ready` after 30 seconds.
+   - Once `PIR Ready` appears, cover the BH1750 (so the reading is below 30 lux) and wave in front of the PIR: the LEDs turn on and the lux value and a message are printed.
    - Stay still for 30 seconds: the LEDs turn off automatically.
    - Toggle the slider switch: the LEDs turn on or off regardless of the light level, and manual lights stay on until the switch is toggled again.
 
-**Note:** PIR sensors can produce false triggers for the first 30 to 60 seconds after power-up, so wait for the sensor to settle before testing.
+**Note:** PIR sensors can produce false triggers for the first 30 to 60 seconds after power-up. The sketch ignores PIR motion for the first 30 seconds (the warm-up period), but if you still see false triggers after `PIR Ready` appears, wait a little longer before testing or increase `PIR_WARMUP_MS`.
 
 ## Code Structure & Function Descriptions
 
 ### Constants and variables
-The sketch first defines the pins, the darkness threshold (`DARK_THRESHOLD_LUX`, 10 lux), the debounce time (`DEBOUNCE_MS`, 200 ms) and the auto-off delay (`LIGHT_TIMEOUT_MS`, 30 seconds). Two `volatile bool` flags (`motionDetected`, `switchToggled`) and two `volatile` timestamps are shared between the interrupt service routines (ISRs) and `loop()`. The variables `lightsOn`, `autoOn` and `lastActivityTime` are only used in `loop()`. `autoOn` records whether the lights were switched on by motion, so that the auto-off applies only to those lights.
+The sketch first defines the pins, the darkness threshold (`DARK_THRESHOLD_LUX`, 30 lux), the debounce time (`DEBOUNCE_MS`, 200 ms), the auto-off delay (`LIGHT_TIMEOUT_MS`, 30 seconds) and the PIR warm-up time (`PIR_WARMUP_MS`, 30 seconds). Two `volatile bool` flags (`motionDetected`, `switchToggled`) and two `volatile` timestamps are shared between the interrupt service routines (ISRs) and `loop()`. The variables `lightsOn`, `autoOn`, `pirReady` and `lastActivityTime` are only used in `loop()`. `autoOn` records whether the lights were switched on by motion, so that the auto-off applies only to those lights. `pirReady` becomes `true` once the warm-up period has passed.
 
 ### Interrupt service routines
 `onMotion()` runs on a `RISING` edge from the PIR sensor and `onSwitch()` runs on any `CHANGE` of the slider switch. Each one checks that at least 200 ms have passed since its previous call (debounce) and then sets its flag. The ISRs are kept very short and contain no I2C or Serial calls.
 
 ### `setup()`
-Starts the Serial Monitor (9600 baud), configures the LED pins as outputs and switches the lights off, sets the PIR pin as an input and the switch pin as `INPUT_PULLUP`, starts I2C and the BH1750, and attaches the two hardware interrupts with `attachInterrupt()`.
+Starts the Serial Monitor (9600 baud), configures the LED pins as outputs and switches the lights off, sets the PIR pin as an input and the switch pin as `INPUT_PULLUP`, starts I2C and the BH1750, and attaches the two hardware interrupts with `attachInterrupt()`. It then prints a message saying the PIR is warming up. The warm-up itself is handled in `loop()`, so `setup()` does not block.
 
 ### `loop()`
 `loop()` does not read the PIR or switch pins. It only reacts to the flags set by the ISRs:
-- **Motion flag set:** If the lights are off, it reads the BH1750 (the I2C read is done here, not in the ISR). If the reading is below the darkness threshold, both LEDs are switched on and the auto-off timer starts. If the lights are already on from motion, the darkness check is skipped (the LEDs themselves would raise the lux reading) and the auto-off timer is restarted.
+- **PIR warm-up:** Until `PIR_WARMUP_MS` has passed since power-up, any motion flag is discarded. This is done with `millis()` rather than `delay()`, so the slider switch still works during the warm-up. When the period ends, `pirReady` is set, any leftover motion flag is cleared and `PIR Ready` is printed.
+- **Motion flag set:** If the lights are off, it reads the BH1750 (the I2C read is done here, not in the ISR). If the reading is below the darkness threshold, both LEDs are switched on and the auto-off timer starts. If the lights are already on from motion, the darkness check is skipped (the LEDs themselves would raise the lux reading) and the auto-off timer is restarted. If the lights are on from the manual switch, the motion is ignored.
 - **Switch flag set:** `autoOn` is cleared so manual control overrides the timer, and the state of both LEDs is toggled regardless of the light level.
 - **Auto-off check:** If the lights were switched on by motion and 30 seconds have passed since the last motion, both LEDs are switched off. The elapsed time uses `millis()` subtraction, which stays correct when the counter rolls over.
 
