@@ -1,41 +1,45 @@
 #include <Wire.h>
 #include <BH1750.h>
 
-const int PIR_PIN = 2;    // interrupt-capable
-const int SWITCH_PIN = 3; // interrupt-capable
-const int PORCH_LED = 5;
-const int HALL_LED = 4;
+const int PIR_PIN = 2;
+const int SWITCH_PIN = 3; // push button between D3 and GND (internal pull-up)
+const int LED_HALLWAY = 4;
+const int LED_PORCH = 5;
 
-const float DARK_THRESHOLD_LUX = 30.0;          // lights only turn on automatically below this
-const unsigned long DEBOUNCE_MS = 200;          // minimum time between accepted interrupts
-const unsigned long LIGHT_TIMEOUT_MS = 30000;   // auto-off after this long with no motion
-const unsigned long PIR_WARMUP_MS = 30000;      // PIR readings are ignored for this long after power-up
+const float DARK_LUX = 15.0;             // below this it is considered dark
+const unsigned long AUTO_OFF_MS = 30000; // lights off 30s after last motion
+const unsigned long DEBOUNCE_MS = 200;   // minimum time between ISR triggers
 
-BH1750 lightMeter; // default I2C address 0x23 (ADDR pin low / unconnected)
+BH1750 lightMeter; // default I2C address 0x23
 
+// Shared with the ISRs
 volatile bool motionDetected = false;
 volatile bool switchToggled = false;
-volatile unsigned long lastMotionTime = 0;
-volatile unsigned long lastSwitchTime = 0;
+volatile unsigned long lastMotionIsr = 0;
+volatile unsigned long lastSwitchIsr = 0;
 
-bool lightsOn = false;
-bool autoOn = false;                // true only if the lights were switched on by motion
-bool pirReady = false;              // becomes true once the warm-up period has passed
-unsigned long lastActivityTime = 0; // last time motion kept the lights on
+// Used only in loop()
+bool autoOn = false;                // true if the lights were turned on by motion
+unsigned long lastActivityTime = 0; // time of the last motion that kept the lights on
 
 void setLights(bool on)
 {
-    lightsOn = on;
-    digitalWrite(PORCH_LED, on ? HIGH : LOW);
-    digitalWrite(HALL_LED, on ? HIGH : LOW);
+    digitalWrite(LED_PORCH, on ? HIGH : LOW);
+    digitalWrite(LED_HALLWAY, on ? HIGH : LOW);
 }
 
+bool lightsAreOn()
+{
+    return digitalRead(LED_PORCH) == HIGH;
+}
+
+// ISRs: kept short, they only set a flag after a debounce check
 void onMotion()
 {
     unsigned long now = millis();
-    if (now - lastMotionTime >= DEBOUNCE_MS)
+    if (now - lastMotionIsr >= DEBOUNCE_MS)
     {
-        lastMotionTime = now;
+        lastMotionIsr = now;
         motionDetected = true;
     }
 }
@@ -43,9 +47,9 @@ void onMotion()
 void onSwitch()
 {
     unsigned long now = millis();
-    if (now - lastSwitchTime >= DEBOUNCE_MS)
+    if (now - lastSwitchIsr >= DEBOUNCE_MS)
     {
-        lastSwitchTime = now;
+        lastSwitchIsr = now;
         switchToggled = true;
     }
 }
@@ -55,82 +59,79 @@ void setup()
     Serial.begin(9600);
     while (!Serial && millis() < 3000)
     {
-    } // wait briefly for Serial Monitor
+    }
 
-    pinMode(PORCH_LED, OUTPUT);
-    pinMode(HALL_LED, OUTPUT);
+    pinMode(LED_PORCH, OUTPUT);
+    pinMode(LED_HALLWAY, OUTPUT);
     setLights(false);
 
     pinMode(PIR_PIN, INPUT);
     pinMode(SWITCH_PIN, INPUT_PULLUP);
 
     Wire.begin();
-    if (!lightMeter.begin()) Serial.println("BH1750 Not Found - Check Wiring");
+    if (!lightMeter.begin())
+    {
+        Serial.println("BH1750 not found -- check wiring");
+    }
 
     attachInterrupt(digitalPinToInterrupt(PIR_PIN), onMotion, RISING);
-    attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), onSwitch, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), onSwitch, FALLING); // one trigger per press
 
-    Serial.println("System Ready -- PIR warming up (30s), manual switch works now");
+    Serial.println("System ready");
 }
 
 void loop()
 {
-    // PIR warm-up: non-blocking, so the manual switch still works meanwhile
-    if (!pirReady)
-    {
-        if (millis() >= PIR_WARMUP_MS)
-        {
-            pirReady = true;
-            motionDetected = false; // discard any false triggers from warm-up
-            Serial.println("PIR Ready");
-        }
-        else motionDetected = false; // ignore motion until the sensor has settled
-    }
-
+    // motion event
     if (motionDetected)
     {
         motionDetected = false;
 
-        if (lightsOn && autoOn)
+        if (!lightsAreOn())
         {
-            // lights already on from motion, so skip the darkness check and just restart the timeout
-            lastActivityTime = millis();
-            Serial.println("Motion Detected -- Auto-off Timer Reset");
-        }
-        else if (lightsOn) Serial.println("Motion Detected -- Lights already ON (manual)");
-        else
-        {
-            float lux = lightMeter.readLightLevel(); // I2C read is done here, not in the ISR
+            float lux = lightMeter.readLightLevel();
             Serial.print("Light level: ");
             Serial.print(lux);
-            Serial.println(" lux");
+            Serial.println(" lx");
 
-            if (lux < DARK_THRESHOLD_LUX)
+            if (lux < DARK_LUX)
             {
                 setLights(true);
                 autoOn = true;
                 lastActivityTime = millis();
-                Serial.println("Motion Detected -- Lights ON");
+                Serial.println("Motion detected -- lights ON");
             }
-            else Serial.println("Motion Detected -- Too bright; Lights OFF");
+            else
+            {
+                Serial.println("Motion detected -- too bright; lights OFF");
+            }
         }
+        else if (autoOn)
+        {
+            // Lights already on from motion: skip the lux check, restart the timer
+            lastActivityTime = millis();
+            Serial.println("Motion detected -- auto-off timer reset");
+        }
+        // Lights switched on manually (autoOn == false): motion is ignored
     }
 
+    // 2) Button press (manual backup, works regardless of ambient light)
     if (switchToggled)
     {
         switchToggled = false;
+        autoOn = false; // manual control overrides the auto-off timer
 
-        autoOn = false;      // manual control overrides the auto-off timer
-        setLights(!lightsOn); // manual backup works regardless of light level
-        Serial.println(lightsOn ? "Switch Toggled -- Lights ON"
-                                : "Switch Toggled -- Lights OFF");
+        bool newState = !lightsAreOn();
+        setLights(newState);
+        Serial.println(newState ? "Switch toggled -- lights ON"
+                                : "Switch toggled -- lights OFF");
     }
 
-    // auto-off: only for lights turned on by motion (millis() subtraction is rollover-safe)
-    if (lightsOn && autoOn && millis() - lastActivityTime >= LIGHT_TIMEOUT_MS)
+    // 3) Auto-off, only for lights turned on by motion
+    if (autoOn && lightsAreOn() && (millis() - lastActivityTime >= AUTO_OFF_MS))
     {
         setLights(false);
         autoOn = false;
-        Serial.println("No Motion for 30s -- Lights OFF (auto)");
+        Serial.println("No motion for 30 s -- lights OFF (auto)");
     }
 }
