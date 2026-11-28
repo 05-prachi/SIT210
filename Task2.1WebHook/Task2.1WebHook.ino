@@ -1,5 +1,5 @@
 #include "DHT.h"    // library for DHT temperature & humidity sensors
-#include "secrets.h"    // contains WiFi credentials and ThingSpeak API keys
+#include "arduino_secrets.h"    // contains WiFi credentials and ThingSpeak API keys
 #include "ThingSpeak.h"   // library for sending data to ThingSpeak IoT platform
 #include <BH1750.h>   // library for BH1750 ambient light sensor
 #include <Wire.h>   // I2C communication library (used by BH1750)
