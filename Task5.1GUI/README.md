@@ -21,7 +21,7 @@ This project implements a graphical user interface (GUI) for controlling the lig
 2. Save the program as `lights_gui.py` on the Raspberry Pi.
 3. Run the program from the terminal (or from Thonny):
    ```bash
-   python3 lights_gui.py
+   python3 gui.py
    ```
 4. Select a room using the radio buttons and the matching LED will turn ON.
 5. Press **Exit** (or close the window) to turn all the LEDs OFF and close the program.
