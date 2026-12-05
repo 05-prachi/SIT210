@@ -8,15 +8,14 @@ ColdGuard is an embedded cold chain monitor for small pharmacies and rural clini
 - Arduino Nano 33 IoT
 - 2 × DS18B20 waterproof temperature probes
 - 4.7 kΩ resistor (1-Wire pull-up)
-- Reed switch and magnet (cargo door sensor)
+- Reed switch and Magnets (cargo door sensor)
 - 3 LEDs: green, amber and red
 - 3 resistors (220 Ω, one for each LED)
 - Active buzzer
-- Optional microSD module and card
-- Breadboard, jumper wires, USB cable, vehicle USB supply
+- Breadboard, jumper wires, USB cable and a USB supply
 
 **Cab hub**
-- Raspberry Pi 4 with microSD card, power supply and a display
+- Raspberry Pi 4 with microSD card, and a power supply
 
 ## Software Required (Dependencies/Libraries)
 
@@ -29,7 +28,7 @@ ColdGuard is an embedded cold chain monitor for small pharmacies and rural clini
 - Raspberry Pi OS
 - Mosquitto MQTT broker (and Wi-Fi access point)
 - Node-RED with the `node-red-node-email` node (email notifications)
-- Python 3 (subscriber, SQLite database and GUI)
+- Python 3 (subscriber and GUI)
 
 ## Setup
 
